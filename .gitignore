@@ -1,0 +1,20 @@
+# Secrets - never commit
+.env
+.env.*
+!.env.example
+*.env
+client_secret*.json
+*credentials*.json
+*.pem
+*.key
+
+# n8n local data and backups
+n8n_data/
+*.sqlite
+backups/
+
+# OS and editor files
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
