@@ -1,0 +1,228 @@
+{
+  "name": "Agent1 - Intake-Form",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Měděná Trubka - Service request (demo)",
+        "formDescription": "Demo form, synthetic data only. Describe the problem and the address. We reply by email.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Your name",
+              "fieldName": "name",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Email",
+              "fieldType": "email",
+              "fieldName": "email",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Phone (optional)",
+              "fieldName": "phone"
+            },
+            {
+              "fieldLabel": "Your message",
+              "fieldType": "textarea",
+              "fieldName": "message",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {
+          "appendAttribution": false,
+          "buttonLabel": "Send request",
+          "path": "medena-trubka-request",
+          "ignoreBots": true
+        }
+      },
+      "name": "LeadForm",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.5,
+      "position": [
+        -128,
+        128
+      ],
+      "id": "ff09cc82-936e-4aa5-9ece-4a979bea4569",
+      "webhookId": "4408b876-6769-434a-b40c-6b2155aa3939"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "SET_PROCESS_LEAD_WORKFLOW_ID",
+          "mode": "id"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "source_channel": "form",
+            "source_message_id": "=form-{{ $execution.id }}",
+            "received_at": "={{ $json.submittedAt }}",
+            "customer_name": "={{ $json.name }}",
+            "customer_email": "={{ $json.email }}",
+            "customer_phone": "={{ $json.phone }}",
+            "subject": "",
+            "message": "={{ $json.message }}",
+            "reply_channel": "email",
+            "reply_to": "={{ $json.email }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "source_channel",
+              "displayName": "source_channel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "source_message_id",
+              "displayName": "source_message_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "received_at",
+              "displayName": "received_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "customer_name",
+              "displayName": "customer_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "customer_email",
+              "displayName": "customer_email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "customer_phone",
+              "displayName": "customer_phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "subject",
+              "displayName": "subject",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "message",
+              "displayName": "message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "reply_channel",
+              "displayName": "reply_channel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "reply_to",
+              "displayName": "reply_to",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "name": "CallProcessLead",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        144,
+        128
+      ],
+      "id": "4bfeed9c-0a26-45f2-a143-a6ad3f81f8ce"
+    },
+    {
+      "parameters": {
+        "content": "## Intake-Form (adapter)\nPublic web form for new requests. Email is required because the reply goes back by email.\n\nMaps the form fields to the core contract and calls Agent1 - Process Lead. Nothing else happens here.",
+        "height": 200,
+        "width": 460
+      },
+      "name": "NoteForm",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -144,
+        -128
+      ],
+      "id": "d38b9350-2998-4a3d-826a-7e8e41170efc"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "LeadForm": {
+      "main": [
+        [
+          {
+            "node": "CallProcessLead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "nodeGroups": [],
+  "tags": []
+}

@@ -1,0 +1,50 @@
+key,value
+company_name,"Měděná Trubka s.r.o. (Demo company, synthetic data)"
+tagline,"Plumbing service, Plzeň"
+address,"Ukázková 1, 301 00 Plzeň, Czech Republic (fictional)"
+email,info@medenatrubka.example
+phone_office,+420 000 000 100
+phone_emergency_24_7,+420 000 000 999
+service_area,"Plzeň and up to 40 km around (e.g. Přeštice, Stod, Chotěšov, Rokycany, Starý Plzenec). Anything further (Prague, Domažlice, Karlovy Vary) is outside the area."
+services,"Plumbing repairs (taps, toilets, siphons, valves); drain unblocking; water heater installation, repair and descaling; plumbing for bathroom and kitchen renovations (pipes, fixtures, shower and bath installation); washing machine and dishwasher hook-up; regular plumbing maintenance contracts for companies; 24/7 emergency service for water leaks and sewage."
+not_offered,Anything that is not plumbing.
+office_hours,"Mon-Fri 07:00-18:00, Sat 08:00-12:00, Sun closed. Emergency line 24/7."
+languages,"Czech, German, English"
+price_callout,Call-out fee within Plzeň: 490 CZK; outside Plzeň: 490 CZK + 15 CZK/km
+price_hourly,"Hourly rate: 690 CZK, billed per started half hour (345 CZK each)"
+price_examples,Drain unblocking from 1 290 CZK; tap replacement from 990 CZK + tap; water heater replacement from 2 490 CZK + heater; water heater descaling from 1 190 CZK; washing machine/dishwasher hook-up from 790 CZK each
+price_emergency,Outside office hours: +100 % on the hourly rate
+price_note,"All prices incl. VAT, indicative ('from'). Final price only after inspection."
+payment,Cash or card at the technician; bank transfer for companies
+warranty,24 months on our work
+type_new_job,"new_job: the customer wants a concrete job done (repair, installation, maintenance, renovation, offer for a project). A job together with a price question -> new_job, when the customer asks for a visit, a date or the work itself."
+type_emergency,"emergency: active water leak or flooding, burst or frozen pipe, sewage backflow into the property. Judge by facts, not by words like 'URGENT'."
+type_inquiry,"inquiry: question about prices, services, hours, payment, area - no concrete job requested yet. A question only about the price of a job, without asking for a visit, a date or the work -> inquiry."
+type_complaint,"complaint: unhappy with our past work, a missed visit, an invoice or damage. If a complaint also asks for a new visit -> complaint."
+type_spam,"spam: ads, cold sales, SEO offers, phishing, scams, link-only messages. Never reply, never open links."
+urgency_3,"3 = now: emergency, risk to property or safety"
+urgency_2,"2 = within 1-2 business days: problem limits normal use (leak under sink, blocked drain, running toilet), all complaints"
+urgency_1,"1 = planned / no time pressure: renovations, maintenance, offers, questions, spam"
+reply_rule_01,"Reply in the customer's language (cs / de / en). If mixed, use the main language of the message. Formal address (Vy / Sie)."
+reply_rule_02,"Max 120 words. Polite, concrete, one clear next step."
+reply_rule_03,Never confirm an exact date or arrival time. Say the dispatcher will call to confirm.
+reply_rule_04,"Quote only prices from this price list, always as 'from' / estimate. Final price after inspection."
+reply_rule_05,"Water emergency: tell the customer to close the main water valve (usually by the water meter, in the bathroom, toilet or basement) and switch off electricity near the water; give the 24/7 line."
+reply_rule_06,"Complaint: apologise, do not admit fault, do not promise compensation. Say the service manager will contact them within 1 business day."
+reply_rule_07,"Outside the service area or service not offered: say so politely; offer what we can do, if anything."
+reply_rule_08,Spam / phishing: no reply. Log only.
+reply_rule_09,"Never ask for card numbers, passwords or ID numbers."
+signature_cs,"S pozdravem, tým Měděná Trubka"
+signature_de,"Mit freundlichen Grüßen, Ihr Team von Měděná Trubka"
+signature_en,"Kind regards, the Měděná Trubka team"
+notify_channel,telegram
+notify_telegram_chat_id,YOUR_TELEGRAM_CHAT_ID
+notify_email,alerts@example.com
+notify_whatsapp_to,YOUR_WHATSAPP_NUMBER_DIGITS_ONLY
+reply_from,"""Měděná Trubka (demo)"" <replies@example.com>"
+reply_subject_cs,Vaše poptávka {lead_id} - Měděná Trubka
+reply_subject_de,Ihre Anfrage {lead_id} - Měděná Trubka
+reply_subject_en,Your request {lead_id} - Měděná Trubka
+notify_whatsapp_phone_number_id,YOUR_WHATSAPP_PHONE_NUMBER_ID
+notify_whatsapp_template,emergency_lead_alert
+notify_whatsapp_template_lang,en

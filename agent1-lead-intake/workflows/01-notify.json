@@ -1,0 +1,436 @@
+{
+  "name": "Agent1 - Notify",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "severity",
+              "type": "number"
+            },
+            {
+              "name": "title"
+            },
+            {
+              "name": "body"
+            },
+            {
+              "name": "lead_id"
+            },
+            {
+              "name": "details",
+              "type": "object"
+            }
+          ]
+        }
+      },
+      "name": "NotifyIn",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -416,
+        160
+      ],
+      "id": "2ffb85c1-ebd4-4b56-ab25-4196ed2c863d"
+    },
+    {
+      "parameters": {},
+      "name": "TestNotify",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        384
+      ],
+      "id": "6b47ed74-7ac5-406f-bc30-4fcee831a14a"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1fc4ff8-cf68-4582-9a05-ae5fe3860797",
+              "name": "severity",
+              "value": 3,
+              "type": "number"
+            },
+            {
+              "id": "f71860ed-baee-45b2-9d11-03738e1e995e",
+              "name": "title",
+              "value": "TEST - Emergency lead",
+              "type": "string"
+            },
+            {
+              "id": "93fe9af2-06ac-4478-8d4e-f2c9231a372a",
+              "name": "lead_id",
+              "value": "LD-TEST-01",
+              "type": "string"
+            },
+            {
+              "id": "5afdece7-b5f3-4344-ac44-7eb2c67cb237",
+              "name": "body",
+              "value": "Received: 2026-11-24 22:40\nCustomer: Petr Svoboda, +420 000 101 203\nAddress: Bozkovska 8, Plzen\nProblem: Burst pipe in the bathroom, water is leaking to the flat below\n\nOriginal message:\nPRASKLA TRUBKA v koupelne, voda tece po zemi a uz to protece k sousedum pod nami!",
+              "type": "string"
+            },
+            {
+              "id": "c3d1e2f4-5a6b-4c7d-8e9f-0a1b2c3d4e5f",
+              "name": "details",
+              "value": "{\"received_at\":\"2026-11-24 22:40\",\"customer\":\"Petr Svoboda, +420 000 101 203\",\"address\":\"Bozkovska 8, Plzen\",\"summary\":\"Burst pipe in the bathroom, water is leaking to the flat below\"}",
+              "type": "object"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "TestPayload",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -416,
+        384
+      ],
+      "id": "9a50228a-dae3-47ed-8b15-787a93f9f659"
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "value": "SET_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "business_profile",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "name": "LoadNotifyConfig",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -176,
+        272
+      ],
+      "executeOnce": true,
+      "id": "a3843c8c-4314-4371-af42-0d1d20d14c67",
+      "credentials": {
+        "googleApi": {
+          "name": "Google Sheets SA - n8n-sheets"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// BuildNotification\n// Turns each notification request into one message for the configured channel.\n// Channel and recipients come only from the business_profile sheet\n// (notify_* keys), never from the caller: a bug in a calling workflow cannot\n// send a lead to an unknown address, and changing the channel is one cell.\n// Input contract (from NotifyIn): severity (1-3), title, body, lead_id and\n// optional details { received_at, customer, address, summary }.\n//\n// WhatsApp: a business may start a chat only with an approved template.\n// The one template here (emergency lead) is filled from details. An alert\n// without details (for example a workflow error) cannot use it and goes to\n// email, with the reason in the message.\n\nconst CHANNELS = ['telegram', 'whatsapp', 'email'];\nconst TELEGRAM_MAX = 3500; // Telegram limit is 4096 characters per message\nconst WA_PARAM_MAX = 150;  // keeps the template body under Meta's 1024 limit\n\nconst text = (v) => (v === undefined || v === null) ? '' : String(v).trim();\n\n// Meta rejects empty parameters and parameters with new lines or tabs.\nconst waParam = (v, fallback) => {\n  const s = text(v).replace(/\\s+/g, ' ');\n  if (!s) return fallback;\n  return s.length > WA_PARAM_MAX ? `${s.slice(0, WA_PARAM_MAX - 3)}...` : s;\n};\n\nconst profile = Object.fromEntries(\n  $('LoadNotifyConfig').all().map((r) => [text(r.json.key), text(r.json.value)]),\n);\n\n// Requests come from the sub-workflow trigger, or from the manual test path.\nconst source = $('NotifyIn').isExecuted ? $('NotifyIn') : $('TestPayload');\n\nreturn source.all().map((item, i) => {\n  const req = item.json;\n  const severity = [1, 2, 3].includes(Number(req.severity)) ? Number(req.severity) : 2;\n  const title = text(req.title) || 'Notification';\n  const leadId = text(req.lead_id);\n  const details = (req.details && typeof req.details === 'object') ? req.details : null;\n  const message = [title, leadId ? `Lead: ${leadId}` : '', '', text(req.body)]\n    .filter((line, n) => line !== '' || n === 2)\n    .join('\\n');\n\n  const waTo = text(profile.notify_whatsapp_to).replace(/\\D/g, '');\n  const waPhoneId = text(profile.notify_whatsapp_phone_number_id);\n  const waTemplate = text(profile.notify_whatsapp_template);\n  const waLang = text(profile.notify_whatsapp_template_lang) || 'en';\n\n  let channel = text(profile.notify_channel).toLowerCase();\n  const problems = [];\n  if (!CHANNELS.includes(channel)) {\n    problems.push(`unknown notify_channel \"${channel}\"`);\n    channel = 'email';\n  }\n  if (channel === 'whatsapp') {\n    if (!details) {\n      problems.push('WhatsApp sends only the approved emergency template; this alert has no template details, sent by email');\n      channel = 'email';\n    } else if (!/^\\d{8,15}$/.test(waTo) || !/^\\d+$/.test(waPhoneId) || !waTemplate) {\n      problems.push('notify_whatsapp_to, notify_whatsapp_phone_number_id or notify_whatsapp_template is missing or invalid');\n      channel = 'email';\n    }\n  }\n  if (channel === 'telegram' && !/^-?\\d+$/.test(text(profile.notify_telegram_chat_id))) {\n    problems.push('notify_telegram_chat_id is empty or not numeric');\n    channel = 'email';\n  }\n\n  // Template variables {{1}}...{{5}} in the order of emergency_lead_alert.\n  const waBody = channel !== 'whatsapp' ? null : {\n    messaging_product: 'whatsapp',\n    recipient_type: 'individual',\n    to: waTo,\n    type: 'template',\n    template: {\n      name: waTemplate,\n      language: { code: waLang },\n      components: [{\n        type: 'body',\n        parameters: [\n          waParam(leadId, 'n/a'),\n          waParam(details.received_at, 'not given'),\n          waParam(details.customer, 'not given'),\n          waParam(details.address, 'not given'),\n          waParam(details.summary, 'not given'),\n        ].map((t) => ({ type: 'text', text: t })),\n      }],\n    },\n  };\n\n  return {\n    json: {\n      channel,\n      severity,\n      lead_id: leadId,\n      telegram_chat_id: text(profile.notify_telegram_chat_id),\n      wa_phone_number_id: waPhoneId,\n      wa_body: waBody,\n      email_to: text(profile.notify_email),\n      email_subject: `[Severity ${severity}] ${title}${leadId ? ` - ${leadId}` : ''}`,\n      text: message.length > TELEGRAM_MAX ? `${message.slice(0, TELEGRAM_MAX)}\\n[message shortened]` : message,\n      config_problems: problems.join('; '),\n    },\n    pairedItem: { item: i },\n  };\n});\n"
+      },
+      "name": "BuildNotification",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        48,
+        272
+      ],
+      "id": "88d73a58-5bbe-4191-8b02-ce1cdab0b1cb"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "b92d9b25-6753-4bc7-b6f9-b8d02c01bc0a",
+                    "leftValue": "={{ $json.channel }}",
+                    "rightValue": "telegram",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "telegram"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "010815b0-b265-4eac-8a3c-1491ee69232e",
+                    "leftValue": "={{ $json.channel }}",
+                    "rightValue": "email",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "email"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "4e7a9c21-6b3d-4f8e-9a1c-2d5b7e0f3a64",
+                    "leftValue": "={{ $json.channel }}",
+                    "rightValue": "whatsapp",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "whatsapp"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "RouteChannel",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        272,
+        272
+      ],
+      "id": "6d0e7a07-5970-42b9-aae2-e7c26a45a57e"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.telegram_chat_id }}",
+        "text": "={{ String($json.text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "name": "SendTelegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        512,
+        160
+      ],
+      "id": "42fbb43c-6189-4e65-bf8b-bb5957c03a9b",
+      "webhookId": "6a4b28f7-9801-4ce7-a5e0-7c9c9b7abc94",
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram - medenatrubka_bot"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "fromEmail": "alerts@example.com",
+        "toEmail": "={{ $('BuildNotification').item.json.email_to }}",
+        "subject": "={{ $('BuildNotification').item.json.email_subject }}",
+        "emailFormat": "text",
+        "text": "=={{ $json.error ? ($('BuildNotification').item.json.channel === 'whatsapp' ? 'WhatsApp' : 'Telegram') + ' delivery failed, this alert was sent by email instead.\\nError: ' + String($json.error.description || $json.error.message || JSON.stringify($json.error)).slice(0, 300) + '\\n\\n' : '' }}{{ $('BuildNotification').item.json.text }}{{ $('BuildNotification').item.json.config_problems ? '\\n\\nNotify config: ' + $('BuildNotification').item.json.config_problems : '' }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "name": "SendEmail",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        768,
+        368
+      ],
+      "id": "68b0f1b4-1351-4503-b5e9-5dd1cb22c522",
+      "webhookId": "ef285022-41d0-4c89-adda-ff4ac83545c8",
+      "credentials": {
+        "smtp": {
+          "name": "Gmail SMTP - medenatrubka"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## Notify (channel adapter)\nCalled by the core and the error workflow via Execute Sub-workflow with: severity (1-3), title, body, lead_id and optional details (received_at, customer, address, summary).\n\n**Channel and recipients come only from the business_profile sheet** (notify_channel, notify_telegram_chat_id, notify_email, notify_whatsapp_*). Callers never pass an address, and switching the channel is one cell.\n\n**WhatsApp** sends the approved template emergency_lead_alert, filled from details. A business can start a WhatsApp chat only with an approved template, so alerts without details (for example workflow errors) go to email.\n\n**Nothing is lost:** if Telegram or WhatsApp fails, or the config is incomplete, the alert goes to email with the reason.\n\nTestNotify sends a synthetic emergency alert for a manual check.",
+        "height": 380,
+        "width": 620
+      },
+      "name": "NoteNotify",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -656,
+        -256
+      ],
+      "id": "9fa5bfdb-f241-4e78-b16a-bfac777c7160"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v25.0/{{ $json.wa_phone_number_id }}/messages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "whatsAppApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.wa_body) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "name": "SendWhatsApp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        512,
+        576
+      ],
+      "id": "7040e080-c917-4aae-b43a-0735847b4e59",
+      "credentials": {
+        "whatsAppApi": {
+          "name": "WhatsApp - n8n-notify"
+        }
+      },
+      "onError": "continueErrorOutput"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "NotifyIn": {
+      "main": [
+        [
+          {
+            "node": "LoadNotifyConfig",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TestNotify": {
+      "main": [
+        [
+          {
+            "node": "TestPayload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TestPayload": {
+      "main": [
+        [
+          {
+            "node": "LoadNotifyConfig",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LoadNotifyConfig": {
+      "main": [
+        [
+          {
+            "node": "BuildNotification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "BuildNotification": {
+      "main": [
+        [
+          {
+            "node": "RouteChannel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RouteChannel": {
+      "main": [
+        [
+          {
+            "node": "SendTelegram",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "SendEmail",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "SendWhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SendTelegram": {
+      "main": [
+        [],
+        [
+          {
+            "node": "SendEmail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SendWhatsApp": {
+      "main": [
+        [],
+        [
+          {
+            "node": "SendEmail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "nodeGroups": [],
+  "tags": []
+}

@@ -1,0 +1,148 @@
+{
+  "name": "Agent1 - ErrorAlert",
+  "nodes": [
+    {
+      "parameters": {},
+      "name": "ErrorIn",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        -208,
+        160
+      ],
+      "id": "c10bba32-78ac-4fe1-8c3e-20bf6c7f046f"
+    },
+    {
+      "parameters": {
+        "jsCode": "// BuildErrorAlert\n// Turns the data from the Error Trigger into one Notify request.\n// n8n sends two shapes:\n// - a node failed during an execution: details in execution{} (id, url, failed node, error),\n// - the trigger of the workflow failed: details in trigger{}, no execution id or url.\n\nconst MAX = 600;\nconst text = (v) => (v === undefined || v === null) ? '' : String(v).trim();\n\nreturn $input.all().map((item, i) => {\n  const data = item.json;\n  const workflow = data.workflow || {};\n  const execution = data.execution;\n  const error = (execution && execution.error) || (data.trigger && data.trigger.error) || {};\n\n  const lines = [`Workflow: ${text(workflow.name) || 'unknown'}`];\n  if (execution) {\n    lines.push(`Failed node: ${text(execution.lastNodeExecuted) || 'unknown'}`);\n    if (text(execution.id)) lines.push(`Execution: ${text(execution.id)}${text(execution.mode) ? ` (${text(execution.mode)})` : ''}`);\n    if (text(execution.url)) lines.push(`Open: ${text(execution.url)}`);\n  } else {\n    const node = error.node && text(error.node.name);\n    lines.push(`Failed node: trigger${node ? ` (${node})` : ''}`);\n  }\n  lines.push(`Time: ${$now.toFormat('yyyy-MM-dd HH:mm')}`, '', `Error: ${(text(error.message) || 'no message').slice(0, MAX)}`);\n  if (text(error.description)) lines.push(`Details: ${text(error.description).slice(0, MAX)}`);\n  lines.push('', 'Some new requests may not be processed yet. Please check the leads sheet.');\n\n  return {\n    json: { severity: 2, title: 'Workflow error', lead_id: '', body: lines.join('\\n') },\n    pairedItem: { item: i },\n  };\n});\n"
+      },
+      "name": "BuildErrorAlert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        32,
+        160
+      ],
+      "id": "a30b1091-be3e-492a-b7fd-1320c019d8d9"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "SET_NOTIFY_WORKFLOW_ID",
+          "mode": "id"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "severity": "={{ $json.severity }}",
+            "title": "={{ $json.title }}",
+            "body": "={{ $json.body }}",
+            "lead_id": "={{ $json.lead_id }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "severity",
+              "displayName": "severity",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number",
+              "removed": false
+            },
+            {
+              "id": "title",
+              "displayName": "title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "body",
+              "displayName": "body",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "lead_id",
+              "displayName": "lead_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "name": "CallNotify",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        272,
+        160
+      ],
+      "id": "5286ba7e-7523-4f6e-aa57-107d2ee16683"
+    },
+    {
+      "parameters": {
+        "content": "## Error alert\nn8n starts this workflow when a linked workflow fails (Workflow settings -> Error workflow). It sends the workflow name, failed node, error text and execution link through Notify.\n\n**Linked:** Process Lead (core), Reply and the intake adapters. **Not linked:** Notify itself, so a Notify failure cannot start an alert loop; Notify already falls back to email.\n\nMust be published to work. Manual test runs of other workflows do not start it; running this workflow by hand uses sample error data.",
+        "height": 260,
+        "width": 560
+      },
+      "name": "NoteErrorAlert",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -256,
+        -160
+      ],
+      "id": "e14d1545-29ed-4c9e-b560-d7db436ee7a4"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "ErrorIn": {
+      "main": [
+        [
+          {
+            "node": "BuildErrorAlert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "BuildErrorAlert": {
+      "main": [
+        [
+          {
+            "node": "CallNotify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "nodeGroups": [],
+  "tags": []
+}

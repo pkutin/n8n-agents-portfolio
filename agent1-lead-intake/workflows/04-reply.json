@@ -1,0 +1,931 @@
+{
+  "name": "Agent1 - Reply",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -656,
+        288
+      ],
+      "id": "5e133c30-e83b-41c7-aa63-f27b7b45c5c6",
+      "name": "EveryMinute"
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "value": "SET_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "leads",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -432,
+        288
+      ],
+      "id": "8282b345-535a-485e-b296-78915725e273",
+      "name": "ReadLeads",
+      "retryOnFail": true,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "googleApi": {
+          "name": "Google Sheets SA - n8n-sheets"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// PickApproved: keep only rows a person marked as approved.\n// Tolerates extra spaces and capital letters in the status cell.\n// Returns 0 items when nothing is waiting, so the run stops here.\nconst out = [];\nfor (const item of $input.all()) {\n  const row = item.json;\n  const status = String(row.status || '').trim().toLowerCase();\n  const leadId = String(row.lead_id || '').trim();\n  if (status === 'approved' && leadId) {\n    out.push({ json: row, pairedItem: item.pairedItem });\n  }\n}\nreturn out;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -208,
+        288
+      ],
+      "id": "170bd84b-95a8-4985-bc71-50c2ce8da7f3",
+      "name": "PickApproved"
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "documentId": {
+          "__rl": true,
+          "value": "SET_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "business_profile",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        0,
+        288
+      ],
+      "id": "c53f2de3-f715-47cc-b244-5147ccbb8401",
+      "name": "LoadProfile",
+      "executeOnce": true,
+      "retryOnFail": true,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "googleApi": {
+          "name": "Google Sheets SA - n8n-sheets"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// PrepareReply: builds one outgoing reply per approved lead.\n// Input: business_profile rows (key/value). Leads come from PickApproved.\n// Output per lead: sender, recipient, subject, body, draft_edited,\n// fp_source (text that Fingerprint hashes) and check_error (empty = ok).\nconst profile = {};\nfor (const item of $input.all()) {\n  const key = String(item.json.key || '').trim();\n  if (key) profile[key] = String(item.json.value || '').trim();\n}\n\nconst CHANNELS = ['email', 'test'];\nconst MAX_BODY = 5000;\nconst EMAIL_RE = /^[^\\s@<>,;\"]+@[^\\s@<>,;\"]+\\.[^\\s@<>,;\"]+$/;\nconst TEST_NOTE = 'Test channel: reply not sent.';\n\n// Same text with different line endings or trailing spaces counts as unchanged.\nconst norm = (s) => String(s || '')\n  .replace(/\\r\\n?/g, '\\n')\n  .split('\\n')\n  .map((line) => line.replace(/\\s+$/, ''))\n  .join('\\n')\n  .trim();\n\n// Header values must stay on one line (no header injection).\nconst oneLine = (s) => String(s || '').replace(/[\\r\\n]+/g, ' ').trim();\n\nconst leads = $('PickApproved').all();\nreturn leads.map((item, i) => {\n  const lead = item.json;\n  const leadId = String(lead.lead_id || '').trim();\n  const channel = String(lead.reply_channel || '').trim().toLowerCase();\n  const replyTo = String(lead.reply_to || '').trim();\n  const body = norm(lead.reply_draft);\n  const original = norm(lead.draft_original);\n  const lang = ['cs', 'de', 'en'].includes(lead.language) ? lead.language : 'en';\n\n  let subject;\n  const customerSubject = oneLine(lead.subject).slice(0, 200);\n  if (customerSubject) {\n    subject = /^re:/i.test(customerSubject) ? customerSubject : 'Re: ' + customerSubject;\n  } else {\n    const template = profile['reply_subject_' + lang] || 'Your request {lead_id}';\n    subject = oneLine(template.split('{lead_id}').join(leadId));\n  }\n\n  let checkError = '';\n  if (!CHANNELS.includes(channel)) {\n    checkError = 'Unknown reply_channel: \"' + channel + '\"';\n  } else if (!body) {\n    checkError = 'Reply text is empty';\n  } else if (body.length > MAX_BODY) {\n    checkError = 'Reply text is longer than ' + MAX_BODY + ' characters';\n  } else if (channel === 'email' && !EMAIL_RE.test(replyTo)) {\n    checkError = 'Invalid reply_to address';\n  } else if (channel === 'email' && !profile.reply_from) {\n    checkError = 'business_profile: reply_from is missing';\n  }\n\n  const oldNote = String(lead.error_message || '').trim();\n  const testNote = oldNote && !oldNote.includes(TEST_NOTE) ? oldNote + ' | ' + TEST_NOTE : TEST_NOTE;\n\n  return {\n    json: {\n      lead_id: leadId,\n      reply_channel: channel,\n      reply_to: replyTo,\n      from: oneLine(profile.reply_from),\n      subject,\n      body,\n      // Metric for README: was the model draft sent without changes?\n      draft_edited: original ? (body === original ? 'no' : 'yes') : '',\n      approved_hash: String(lead.approved_hash || '').trim(),\n      // Recipient, subject and text are frozen together.\n      fp_source: [channel, replyTo, subject, body].join('\\n'),\n      check_error: checkError,\n      test_note: testNote,\n    },\n    pairedItem: { item: i },\n  };\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        288
+      ],
+      "id": "9e56011d-7a62-4b16-88aa-326917365223",
+      "name": "PrepareReply"
+    },
+    {
+      "parameters": {
+        "type": "SHA256",
+        "value": "={{ $json.fp_source }}",
+        "dataPropertyName": "fingerprint"
+      },
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 1,
+      "position": [
+        448,
+        288
+      ],
+      "id": "13f31912-586b-4db4-a334-ca54ba23288b",
+      "name": "Fingerprint"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "ca7b7d59-7d7e-4759-b8fa-855fb55655ef",
+                    "leftValue": "={{ $json.check_error }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "notEmpty",
+                      "singleValue": true
+                    },
+                    "rightValue": ""
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "invalid"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "dd408701-e8e6-4c85-b64f-67300da970a8",
+                    "leftValue": "={{ $json.fingerprint }}",
+                    "rightValue": "={{ $json.approved_hash }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "notEquals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "hold"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "a1f31a8f-dbc8-480b-abb8-abc9b8af16c7",
+                    "leftValue": "={{ $json.reply_channel }}",
+                    "rightValue": "test",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "test"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "488dd99c-3f2f-48a1-a1cc-a351de9913bb",
+                    "leftValue": "={{ $json.reply_channel }}",
+                    "rightValue": "email",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "email"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        672,
+        272
+      ],
+      "id": "e8cd1e1e-8024-4db0-b845-ede46ed63ba8",
+      "name": "RouteAction"
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "SET_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "leads",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "lead_id": "={{ $json.lead_id }}",
+            "approved_hash": "={{ $json.fingerprint }}"
+          },
+          "matchingColumns": [
+            "lead_id"
+          ],
+          "schema": [
+            {
+              "id": "lead_id",
+              "displayName": "lead_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "approved_hash",
+              "displayName": "approved_hash",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        928,
+        80
+      ],
+      "id": "bcd9da96-5da4-4ea3-a5f5-39470baa17c3",
+      "name": "SaveFingerprint",
+      "credentials": {
+        "googleApi": {
+          "name": "Google Sheets SA - n8n-sheets"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "SET_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "leads",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "lead_id": "={{ $json.lead_id }}",
+            "status": "sent",
+            "sent_at": "={{ $now.toFormat(\"yyyy-MM-dd'T'HH:mm:ssZZ\") }}",
+            "draft_edited": "={{ $json.draft_edited }}",
+            "error_message": "={{ $json.test_note }}"
+          },
+          "matchingColumns": [
+            "lead_id"
+          ],
+          "schema": [
+            {
+              "id": "lead_id",
+              "displayName": "lead_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "sent_at",
+              "displayName": "sent_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "draft_edited",
+              "displayName": "draft_edited",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "error_message",
+              "displayName": "error_message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        928,
+        288
+      ],
+      "id": "b668d561-77f9-49c9-a062-fac2e6633d5a",
+      "name": "MarkTestDone",
+      "credentials": {
+        "googleApi": {
+          "name": "Google Sheets SA - n8n-sheets"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "SET_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "leads",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "lead_id": "={{ $json.lead_id }}",
+            "status": "sending"
+          },
+          "matchingColumns": [
+            "lead_id"
+          ],
+          "schema": [
+            {
+              "id": "lead_id",
+              "displayName": "lead_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        928,
+        480
+      ],
+      "id": "b41d0c75-797c-4ffe-b806-6a39da5bdcdb",
+      "name": "ClaimRow",
+      "credentials": {
+        "googleApi": {
+          "name": "Google Sheets SA - n8n-sheets"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $('Fingerprint').item.json.from }}",
+        "toEmail": "={{ $('Fingerprint').item.json.reply_to }}",
+        "subject": "={{ $('Fingerprint').item.json.subject }}",
+        "emailFormat": "text",
+        "text": "={{ $('Fingerprint').item.json.body }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1152,
+        480
+      ],
+      "id": "3d48559e-33e8-4438-a34a-bbe67b57d734",
+      "name": "SendReply",
+      "webhookId": "b3cecc34-6dc6-441d-9879-c04b86d88b5c",
+      "credentials": {
+        "smtp": {
+          "name": "Gmail SMTP - medenatrubka"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "SET_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "leads",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "lead_id": "={{ $('Fingerprint').item.json.lead_id }}",
+            "status": "sent",
+            "sent_at": "={{ $now.toFormat(\"yyyy-MM-dd'T'HH:mm:ssZZ\") }}",
+            "draft_edited": "={{ $('Fingerprint').item.json.draft_edited }}"
+          },
+          "matchingColumns": [
+            "lead_id"
+          ],
+          "schema": [
+            {
+              "id": "lead_id",
+              "displayName": "lead_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "sent_at",
+              "displayName": "sent_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "draft_edited",
+              "displayName": "draft_edited",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1392,
+        400
+      ],
+      "id": "f908ce7f-1ca6-4894-b2ca-e8f4fcd7b3c1",
+      "name": "MarkSent",
+      "credentials": {
+        "googleApi": {
+          "name": "Google Sheets SA - n8n-sheets"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// BuildSendError: one record per reply that was not sent.\n// Two sources: a failed check in PrepareReply (check_error)\n// or an error output of SendReply (SMTP error).\nconst errorText = (err) => {\n  if (!err) return '';\n  if (typeof err === 'string') return err;\n  return err.message || err.description || JSON.stringify(err);\n};\n\nreturn $input.all().map((item, i) => {\n  const src = $('Fingerprint').itemMatching(i).json;\n  const reason = src.check_error\n    ? 'Reply check: ' + src.check_error\n    : 'Send failed: ' + (errorText(item.json.error) || 'unknown error');\n  const short = reason.slice(0, 500);\n  return {\n    json: {\n      lead_id: src.lead_id,\n      error_message: short,\n      severity: 2,\n      title: 'Reply not sent',\n      body: [\n        'The reply to request ' + src.lead_id + ' was not sent.',\n        'Reason: ' + short,\n        'Channel: ' + src.reply_channel + ', recipient: ' + (String(src.reply_to || '').replace(/[\\r\\n]+/g, ' ') || '-'),\n        'Please fix the row in the leads sheet and set status to approved again.',\n      ].join('\\n'),\n    },\n    pairedItem: { item: i },\n  };\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1392,
+        688
+      ],
+      "id": "e3e2b123-d5ce-4c00-b31d-b720122cf194",
+      "name": "BuildSendError"
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "SET_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "leads",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "lead_id": "={{ $json.lead_id }}",
+            "status": "send_error",
+            "error_message": "={{ $json.error_message }}"
+          },
+          "matchingColumns": [
+            "lead_id"
+          ],
+          "schema": [
+            {
+              "id": "lead_id",
+              "displayName": "lead_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "error_message",
+              "displayName": "error_message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1600,
+        688
+      ],
+      "id": "038f8ebb-7bf3-4c36-94e3-0703d24486d2",
+      "name": "MarkSendError",
+      "credentials": {
+        "googleApi": {
+          "name": "Google Sheets SA - n8n-sheets"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "SET_NOTIFY_WORKFLOW_ID",
+          "mode": "id"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "severity": "={{ $('BuildSendError').item.json.severity }}",
+            "title": "={{ $('BuildSendError').item.json.title }}",
+            "body": "={{ $('BuildSendError').item.json.body }}",
+            "lead_id": "={{ $('BuildSendError').item.json.lead_id }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "severity",
+              "displayName": "severity",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number",
+              "removed": false
+            },
+            {
+              "id": "title",
+              "displayName": "title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "body",
+              "displayName": "body",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "lead_id",
+              "displayName": "lead_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1824,
+        688
+      ],
+      "id": "e93e07a9-bab0-4b88-80e8-b51674a63e7a",
+      "name": "CallNotify",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "content": "## Agent1 - Reply\nSends replies that a person approved in the leads sheet. Runs every minute.\n\nHuman-in-the-loop: the agent never sends on its own. A person edits reply_draft in the sheet and sets status = approved.\n\nFrozen text: on the first pass the workflow only stores a SHA-256 fingerprint of recipient + subject + text (approved_hash). It sends on the next pass only if the fingerprint is unchanged. Any edit after approval -> wait one more minute.\n\nNo double sends: status = sending is written before the email goes out. A row stuck in sending is never resent automatically.\n\nErrors: failed checks or SMTP errors -> send_error + alert via Agent1 - Notify.\n\nreply_channel = test -> nothing is sent, the row is marked sent with a note.",
+        "height": 420,
+        "width": 520,
+        "color": 7
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -656,
+        -208
+      ],
+      "id": "354d5d1e-bc0d-4df5-9e66-0c737b203f57",
+      "name": "NoteReply"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "EveryMinute": {
+      "main": [
+        [
+          {
+            "node": "ReadLeads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ReadLeads": {
+      "main": [
+        [
+          {
+            "node": "PickApproved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PickApproved": {
+      "main": [
+        [
+          {
+            "node": "LoadProfile",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LoadProfile": {
+      "main": [
+        [
+          {
+            "node": "PrepareReply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PrepareReply": {
+      "main": [
+        [
+          {
+            "node": "Fingerprint",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fingerprint": {
+      "main": [
+        [
+          {
+            "node": "RouteAction",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RouteAction": {
+      "main": [
+        [
+          {
+            "node": "BuildSendError",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "SaveFingerprint",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "MarkTestDone",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "ClaimRow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ClaimRow": {
+      "main": [
+        [
+          {
+            "node": "SendReply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SendReply": {
+      "main": [
+        [
+          {
+            "node": "MarkSent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "BuildSendError",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "BuildSendError": {
+      "main": [
+        [
+          {
+            "node": "MarkSendError",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MarkSendError": {
+      "main": [
+        [
+          {
+            "node": "CallNotify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "saveDataSuccessExecution": "none",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "nodeGroups": [],
+  "tags": []
+}
