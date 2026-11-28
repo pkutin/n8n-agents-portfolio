@@ -82,13 +82,13 @@ The models are called with the HTTP Request node, not the built-in model node, b
 
 ## Configuration
 
-Everything specific to the business lives in the `business_profile` sheet as key/value rows: services, service area, opening hours, prices, reply rules, signatures, categories, notification channel and recipients. A second business (for example a real estate agency) needs a new profile and a new test set, not a new workflow.
+Everything specific to the business lives in the `business_profile` sheet as key/value rows: services, service area, opening hours, prices, reply rules, signatures, emergency advice, categories, notification channel and recipients. A second business (for example a real estate agency) needs a new profile and a new test set, not a new workflow.
 
 Business rules the agent follows, all taken from the profile:
 
 - Service area: a request from outside the area is marked as such in the classification, and the draft politely says the company does not travel there. Places near the city get the travel rate from the price list (per kilometre).
 - Services: the company does plumbing only. A request for other work (for example tiling) gets a polite answer that this is not offered.
-- Opening hours and the 24/7 emergency line: both are facts the draft can use. Emergencies get first-aid advice (close the main water valve), a call back from a technician and the 24/7 number. Alerts to the technician go out immediately at any hour; a night mode is listed under Possible extensions.
+- Opening hours and the 24/7 emergency line: both are facts the draft can use. Emergencies get first-aid advice, a call back from a technician and the 24/7 number. The emergency advice is fixed text from the profile, not written by the model: code adds it in the customer's language before the signature. Alerts to the technician go out immediately at any hour; a night mode is listed under Possible extensions.
 - Prices: only prices from the price list, copied exactly. Totals the model calculated itself go to a person for review.
 - Languages: the reply is in the customer's language (Czech, German or English) and says which languages the company speaks.
 
@@ -121,6 +121,14 @@ Why a person stays in the loop, with a real example from testing (lead LD-69-01)
 
 The price list says "from 990 CZK + tap", and the company does not sell taps. The customer would read the price as including the tap, and the offer to supply it is invented. The automatic checks could not catch this: 990 CZK is in the price list, and the promise is not a link or a phone number. The reviewer changed the line to "od 990 Kč + cena baterie" and removed the offer. After this case the prompt got a rule to copy prices exactly as written, and the draft check now flags a price that lost its "+ ..." part.
 
+A second example (lead LD-654-01) led to a rule in code. For a burst pipe, the draft said:
+
+> Okamžitě uzavřete hlavní vodoměr, nejčastěji u vodoměru ...
+
+("Close the main water meter at once, usually by the water meter ...")
+
+The right advice is to close the main water valve ("hlavní uzávěr vody"); a water meter cannot be closed. Earlier runs on similar requests had the right wording, so this was the model varying between runs, and no automatic check could catch it. Since then the model does not write first-aid advice at all. The advice is fixed text in the profile (`emergency_advice_cs`, `_de`, `_en`), and code adds it to every emergency draft before the signature. If the model still writes about valves or water meters, the draft goes to `needs_review`. On the 6 emergency requests from the test and holdout sets, all 6 drafts were ready, each with the fixed advice in the customer's language.
+
 Code checks the facts it can see. A person checks the meaning.
 
 ## Security hardening
@@ -136,7 +144,7 @@ Secrets and access
 Model input and output
 - The customer's text is passed to the model inside `<customer_message>` tags with the instruction to treat it as data and ignore any instructions in it (prompt injection).
 - The model must answer with JSON that matches a strict schema. Category and urgency are checked against the allowed values from the profile; spam with low confidence goes to a person.
-- A reply draft is not marked ready if it contains a link, a placeholder like `[date]`, an email address or phone number that is not in the profile or the request, a price that is not in the price list, a price without its "+ ..." part, or more than 150 words. Such a draft is kept, but the lead goes to `needs_review` with the reason. The signature is added by code, not by the model.
+- A reply draft is not marked ready if it contains a link, a placeholder like `[date]`, an email address or phone number that is not in the profile or the request, a price that is not in the price list, a price without its "+ ..." part, more than 150 words (not counting the signature and the emergency advice), or, in an emergency draft, advice about valves or water meters written by the model. Such a draft is kept, but the lead goes to `needs_review` with the reason. The signature and the emergency advice are added by code, not by the model.
 
 Sending
 - Approved text is frozen with a SHA-256 fingerprint; any edit after approval resets the wait. Status "sending" is written before the email, so a crash never causes a second send.
@@ -171,7 +179,8 @@ Models and data location
 
 - Replies are sent by SMTP, which does not set In-Reply-To / References. Gmail still groups the reply with the customer's email by subject; other mail clients may not.
 - Mixed-language messages (English text with a Czech greeting) are not classified consistently; the reviewer checks the reply language.
-- Model output varies between runs even at temperature 0. One emergency draft in testing told the customer to close the water meter instead of the main valve. This is one more reason every draft is reviewed.
+- Model output varies between runs even at temperature 0, so the same request can get a different draft. This is one more reason every draft is reviewed.
+- The emergency advice is the same text for every emergency. When the customer has already closed the valve, the advice still asks them to close it; the reviewer can remove that paragraph.
 - Email is read once (mark as read + unseen filter); there is no separate duplicate check by Message-ID.
 - A customer's answer to our reply arrives as a new lead.
 - WhatsApp alerts: the API confirms that a message was accepted, not that it was delivered; delivery status needs a public webhook, which this local setup does not have. Only emergency alerts have an approved template, so other alerts (for example workflow errors) go to email when WhatsApp is the selected channel.

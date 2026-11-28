@@ -61,6 +61,7 @@ Two columns: `key`, `value`. Everything specific to the business lives here, so 
 | urgency_1 ... urgency_3 | Urgency levels |
 | reply_rule_01 ... reply_rule_09 | Rules for the reply drafts |
 | signature_cs, signature_de, signature_en | Signature added by code, not by the model |
+| emergency_advice_cs, emergency_advice_de, emergency_advice_en | First-aid advice for emergency drafts, added by code before the signature, not written by the model |
 | reply_from | Sender of customer replies, for example `"Company name" <replies@example.com>`. Must match the SMTP account |
 | reply_subject_cs, reply_subject_de, reply_subject_en | Subject for form requests; `{lead_id}` is replaced. Email requests get `Re: <customer subject>` |
 | notify_channel | `telegram`, `whatsapp` or `email` |

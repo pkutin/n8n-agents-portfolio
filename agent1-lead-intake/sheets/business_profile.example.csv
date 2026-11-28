@@ -29,7 +29,7 @@ reply_rule_01,"Reply in the customer's language (cs / de / en). If mixed, use th
 reply_rule_02,"Max 120 words. Polite, concrete, one clear next step."
 reply_rule_03,Never confirm an exact date or arrival time. Say the dispatcher will call to confirm.
 reply_rule_04,"Quote only prices from this price list, always as 'from' / estimate. Final price after inspection."
-reply_rule_05,"Water emergency: tell the customer to close the main water valve (usually by the water meter, in the bathroom, toilet or basement) and switch off electricity near the water; give the 24/7 line."
+reply_rule_05,"Water emergency: the first-aid advice (main water valve, sewage) is added by the system from emergency_advice_*. Do not write your own advice about valves or water meters. Say a technician will call back and give the 24/7 line."
 reply_rule_06,"Complaint: apologise, do not admit fault, do not promise compensation. Say the service manager will contact them within 1 business day."
 reply_rule_07,"Outside the service area or service not offered: say so politely; offer what we can do, if anything."
 reply_rule_08,Spam / phishing: no reply. Log only.
@@ -48,3 +48,6 @@ reply_subject_en,Your request {lead_id} - Měděná Trubka
 notify_whatsapp_phone_number_id,YOUR_WHATSAPP_PHONE_NUMBER_ID
 notify_whatsapp_template,emergency_lead_alert
 notify_whatsapp_template_lang,en
+emergency_advice_cs,"Pokud vám teče voda, uzavřete prosím hlavní uzávěr vody (obvykle u vodoměru, v koupelně, na WC nebo ve sklepě) a vypněte elektrické spotřebiče v blízkosti vody. Pokud se vrací odpadní voda, nepoužívejte vodu a nesplachujte."
+emergency_advice_de,"Wenn Wasser austritt, drehen Sie bitte den Hauptwasserhahn zu (meist beim Wasserzähler, im Bad, im WC oder im Keller) und schalten Sie elektrische Geräte in der Nähe des Wassers aus. Wenn Abwasser zurückläuft, verwenden Sie kein Wasser und spülen Sie nicht."
+emergency_advice_en,"If water is leaking, please close the main water valve (usually by the water meter, in the bathroom, toilet or basement) and switch off electrical appliances near the water. If sewage is coming back up, do not use any water and do not flush."
