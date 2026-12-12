@@ -4,7 +4,7 @@ Demo company, synthetic data. Měděná Trubka s.r.o. is a fictional plumbing se
 
 ## Demo video
 
-[![Demo video: lead intake agent for a plumbing company](https://img.youtube.com/vi/r2PHmfWxzS0/hqdefault.jpg)](https://youtu.be/r2PHmfWxzS0)
+[![Demo video: lead intake agent for a plumbing company](https://img.youtube.com/vi/r2PHmfWxzS0/maxresdefault.jpg)](https://youtu.be/r2PHmfWxzS0)
 
 A 1:42 walkthrough: a request comes in, the agent classifies it and writes a draft, the technician gets an emergency alert, a person approves the reply and only then is it sent. Narration: synthetic voice (Kokoro TTS).
 
