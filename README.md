@@ -6,7 +6,7 @@ All company names, people, emails, phone numbers and addresses in this repositor
 
 ## Agents
 
-- [Agent 1 - Lead intake](agent1-lead-intake/): classifies customer requests in Czech, German and English, drafts replies, logs leads to Google Sheets and alerts the technician about emergencies. A reply is sent only after a person approves it.
+- [Agent 1 - Lead intake](agent1-lead-intake/): classifies customer requests in Czech, German and English, drafts replies, logs leads to Google Sheets and alerts the technician about emergencies. A reply is sent only after a person approves it. [Demo video (1:42)](https://youtu.be/r2PHmfWxzS0).
 
 ## Agent 1 in numbers
 

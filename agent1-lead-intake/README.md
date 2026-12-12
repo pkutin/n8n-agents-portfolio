@@ -2,6 +2,12 @@
 
 Demo company, synthetic data. Měděná Trubka s.r.o. is a fictional plumbing service in Plzeň, Czech Republic. All requests, names, phone numbers and addresses in this repository are made up.
 
+## Demo video
+
+[![Demo video: lead intake agent for a plumbing company](https://img.youtube.com/vi/r2PHmfWxzS0/hqdefault.jpg)](https://youtu.be/r2PHmfWxzS0)
+
+A 1:42 walkthrough: a request comes in, the agent classifies it and writes a draft, the technician gets an emergency alert, a person approves the reply and only then is it sent. Narration: synthetic voice (Kokoro TTS).
+
 ## What it does
 
 Customers write in Czech, German or English through a web form or by email. For every request the agent:
