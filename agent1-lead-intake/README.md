@@ -6,7 +6,7 @@ Demo company, synthetic data. Měděná Trubka s.r.o. is a fictional plumbing se
 
 [![Demo video: lead intake agent for a plumbing company](https://img.youtube.com/vi/r2PHmfWxzS0/maxresdefault.jpg)](https://youtu.be/r2PHmfWxzS0)
 
-A 1:42 walkthrough: a request comes in, the agent classifies it and writes a draft, the technician gets an emergency alert, a person approves the reply and only then is it sent. Narration: synthetic voice (Kokoro TTS).
+A 1:41 walkthrough: a request comes in, the agent classifies it and writes a draft, the technician gets an emergency alert, a person approves the reply and only then is it sent. Narration: synthetic voice (Kokoro TTS).
 
 ## What it does
 
@@ -214,7 +214,7 @@ Models and data location
 This demo runs on a local computer, which is enough to build and test it. A business needs it running 24/7:
 
 - Server: n8n in Docker on a VPS (or the client's own server) behind HTTPS. This is also required for incoming WhatsApp messages and delivery statuses, which arrive by webhook.
-- n8n Cloud: the same workflows without managing a server.
+- n8n Cloud: the same workflows without managing a server, with one change: `Agent1 - Reply` runs every minute, which would use up the Cloud execution quota, so on n8n Cloud it needs a Google Sheets trigger instead (a poll that finds no new data does not count as an execution).
 - Models: a hosted API (OpenRouter or the provider directly, with EU endpoints), or a model running on the client's own server when the data must not leave it. A self-hosted model needs suitable hardware and its own accuracy check; the test set in this repository makes that check repeatable on the client's requests.
 
 ## Setup
